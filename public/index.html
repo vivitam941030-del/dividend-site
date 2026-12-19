@@ -1,1 +1,1090 @@
 
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light">
+    <meta name="claude:search" content="給股票初學者的存股領股利目標計算器：輸入每月想領的股利，反推所需本金、張數與年數；新增股利量化分析、悲觀基準樂觀情景推演，以及依目標股利排序的示範標的推薦，附 Excel 驗算公式與免責聲明。">
+    <title>存股領股利目標計算器 — 從「每月想領多少」反推存股藍圖</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <!-- 引入 Chart.js 用於繪製資產複利累積曲線 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <!-- 引入 Google Fonts Noto Sans TC & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#172033',
+                            900: '#0f172a',
+                        },
+                        emerald: {
+                            550: '#0d9668',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+        body {
+            background-color: #f4f7fa;
+            color: #1e293b;
+        }
+        /* 自訂滑桿與輸入框微調 */
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            opacity: 1;
+        }
+        .card-shadow {
+            box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(15, 23, 42, 0.03);
+        }
+    </style>
+</head>
+<body class="antialiased min-h-screen flex flex-col">
+
+    <!-- 提示訊息框 (取代 alert) -->
+    <div id="toast-box" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="bg-slate-900 text-white px-5 py-3 rounded-xl shadow-lg flex items-center gap-3 border border-slate-700">
+            <svg class="w-5 h-5 text-emerald-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+            </svg>
+            <span id="toast-message" class="text-sm font-medium">已複製公式！</span>
+        </div>
+    </div>
+
+    <!-- 1. 頂部標題與簡介 (Header) -->
+    <header class="bg-gradient-to-br from-slate-900 via-slate-850 to-emerald-950 text-white border-b border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+                <div class="max-w-3xl">
+                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs sm:text-sm font-medium mb-4">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                        買股初學者專屬・目標導向反推試算模型
+                    </div>
+                    <h1 class="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight leading-tight mb-3">
+                        存股領股利目標計算器 — 從「每月想領多少」反推存股藍圖
+                    </h1>
+                    <p class="text-slate-300 text-sm sm:text-base leading-relaxed">
+                        專為存股新手打造！打破傳統「先存錢再看領多少」的盲點，直接從你的<strong class="text-emerald-300 font-semibold">理想月被動收入</strong>出發，運用標準金融時間價值公式（NPER），精準反推所需的總本金、目標張數與達成年限。
+                    </p>
+                </div>
+
+                <!-- 快速帶入 3 組驗算測試情境 (方便演示與 Excel 驗算) -->
+                <div class="bg-white/10 backdrop-blur-sm border border-white/15 rounded-2xl p-4 shrink-0">
+                    <p class="text-xs font-semibold text-emerald-300 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                        Excel 驗算測試情境一鍵帶入
+                    </p>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" onclick="applyPreset(1)" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-emerald-600 text-white text-xs sm:text-sm font-medium transition border border-white/10">
+                            情境1：小資加薪 (月領1萬)
+                        </button>
+                        <button type="button" onclick="applyPreset(2)" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-emerald-600 text-white text-xs sm:text-sm font-medium transition border border-white/10">
+                            情境2：穩健中產 (月領3萬)
+                        </button>
+                        <button type="button" onclick="applyPreset(3)" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-emerald-600 text-white text-xs sm:text-sm font-medium transition border border-white/10">
+                            情境3：財務自由 (月領6萬)
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主內容區 -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+
+        <!-- 上半部：左側 3 步驟輸入區 + 右側即時試算結果儀表板與圖表 -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+
+            <!-- 2. 步驟式輸入區 (佔 5 欄) -->
+            <section class="lg:col-span-5 space-y-6">
+                
+                <!-- 步驟一：設定你的股利目標 -->
+                <div class="bg-white rounded-2xl p-6 card-shadow border border-slate-200/80">
+                    <div class="flex items-center gap-3 mb-4">
+                        <span class="w-8 h-8 rounded-xl bg-slate-900 text-white font-bold text-sm flex items-center justify-center shrink-0">1</span>
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-900">設定你的股利目標</h2>
+                            <p class="text-xs text-slate-500">先決定你希望未來每月能多領多少被動收入</p>
+                        </div>
+                    </div>
+
+                    <div class="space-y-4">
+                        <!-- 目標每月領取股利 -->
+                        <div>
+                            <label for="targetMonthlyDiv" class="block text-sm font-semibold text-slate-700 mb-1">
+                                目標每月領取股利（新台幣 / 元）
+                            </label>
+                            <div class="relative">
+                                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 font-medium">$</span>
+                                <input type="number" id="targetMonthlyDiv" value="10000" min="100" step="500"
+                                    class="w-full pl-8 pr-12 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition">
+                                <span class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 text-xs">元/月</span>
+                            </div>
+                            <p class="mt-1.5 text-xs text-slate-500 bg-slate-50 p-2 rounded-lg border border-slate-100">
+                                💡 <strong>填寫說明：</strong>填入你希望未來平均每個月能靠股利加薪多少錢（系統會自動乘以 12 換算成每年總股利目標）。
+                            </p>
+                        </div>
+
+                        <!-- 股利配息頻率選單 -->
+                        <div>
+                            <label for="payoutFreq" class="block text-sm font-semibold text-slate-700 mb-1">
+                                股利配息頻率
+                            </label>
+                            <select id="payoutFreq"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition">
+                                <option value="12">月配息 (12次/年) — 每月領息</option>
+                                <option value="4" selected>季配息 (4次/年) — 每3個月領息一次</option>
+                                <option value="1">年配息 (1次/年) — 每年除息領一次</option>
+                            </select>
+                            <p class="mt-1.5 text-xs text-slate-500 bg-slate-50 p-2 rounded-lg border border-slate-100">
+                                💡 <strong>填寫說明：</strong>選擇目標 ETF 或股票的配息習慣，這會決定達標後「每次發放股利時」實際入帳的金額。
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 步驟二：輸入存股標的假設條件 -->
+                <div class="bg-white rounded-2xl p-6 card-shadow border border-slate-200/80">
+                    <div class="flex items-center gap-3 mb-4">
+                        <span class="w-8 h-8 rounded-xl bg-slate-900 text-white font-bold text-sm flex items-center justify-center shrink-0">2</span>
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-900">輸入存股標的假設條件</h2>
+                            <p class="text-xs text-slate-500">依據市場公開資訊填入股價與預估年股利</p>
+                        </div>
+                    </div>
+
+                    <div class="space-y-4">
+                        <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3">
+                            <label for="stockPick" class="block text-sm font-semibold text-slate-700 mb-1">選擇標的（可選）</label>
+                            <select id="stockPick" onchange="pickStock(this.value)" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm"></select>
+                            <p class="mt-1.5 text-xs text-slate-600">💡 <strong>填寫說明：</strong>從下方「標的資料表」選一檔，會自動帶入股價與股利；選「自行輸入」則手動填下面兩格。資料表內為<strong>虛構示範資料</strong>，請改成你查到的真實數字。</p>
+                        </div>
+                        <!-- 標的目前股價 -->
+                        <div>
+                            <label for="stockPrice" class="block text-sm font-semibold text-slate-700 mb-1">
+                                標的目前股價（元 / 股）
+                            </label>
+                            <div class="relative">
+                                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 font-medium">$</span>
+                                <input type="number" id="stockPrice" value="40" min="1" step="0.5"
+                                    class="w-full pl-8 pr-12 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition">
+                                <span class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 text-xs">元</span>
+                            </div>
+                            <p class="mt-1.5 text-xs text-slate-500 bg-slate-50 p-2 rounded-lg border border-slate-100">
+                                💡 <strong>填寫說明：</strong>填入你想存的股票或 ETF 目前成交價（台股 1 張 = 1,000 股，例如 40 元代表 1 張需 4 萬元）。
+                            </p>
+                        </div>
+
+                        <!-- 預估年化現金股利 -->
+                        <div>
+                            <label for="annualDivPerShare" class="block text-sm font-semibold text-slate-700 mb-1">
+                                預估年化現金股利（元 / 股）
+                            </label>
+                            <div class="relative">
+                                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 font-medium">$</span>
+                                <input type="number" id="annualDivPerShare" value="2.4" min="0.01" step="0.1"
+                                    class="w-full pl-8 pr-14 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition">
+                                <span class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 text-xs">元/股</span>
+                            </div>
+                            <p class="mt-1.5 text-xs text-slate-500 bg-slate-50 p-2 rounded-lg border border-slate-100">
+                                💡 <strong>填寫說明：</strong>填入該標的過去一年合計發放的現金股利（可查詢證交所或公開資訊觀測站歷史配息紀錄）。
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 步驟三：規劃你的每月投入金額 -->
+                <div class="bg-white rounded-2xl p-6 card-shadow border border-slate-200/80">
+                    <div class="flex items-center gap-3 mb-4">
+                        <span class="w-8 h-8 rounded-xl bg-emerald-600 text-white font-bold text-sm flex items-center justify-center shrink-0">3</span>
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-900">規劃你的每月投入金額</h2>
+                            <p class="text-xs text-slate-500">設定起始資金與每月定期定額存股預算</p>
+                        </div>
+                    </div>
+
+                    <div class="space-y-4">
+                        <!-- 目前已有存股本金 -->
+                        <div>
+                            <label for="initialCapital" class="block text-sm font-semibold text-slate-700 mb-1">
+                                目前已有存股本金（元，可選填）
+                            </label>
+                            <div class="relative">
+                                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 font-medium">$</span>
+                                <input type="number" id="initialCapital" value="0" min="0" step="10000"
+                                    class="w-full pl-8 pr-12 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition">
+                                <span class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 text-xs">元</span>
+                            </div>
+                            <p class="mt-1.5 text-xs text-slate-500 bg-slate-50 p-2 rounded-lg border border-slate-100">
+                                💡 <strong>填寫說明：</strong>若手邊已經有一筆準備投入的起始本金請填入；若完全從零開始存股，填 0 即可。
+                            </p>
+                        </div>
+
+                        <!-- 每月預計定期定額投入 -->
+                        <div>
+                            <label for="monthlyContribution" class="block text-sm font-semibold text-slate-700 mb-1">
+                                每月預計定期定額投入（元 / 月）
+                            </label>
+                            <div class="relative">
+                                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 font-medium">$</span>
+                                <input type="number" id="monthlyContribution" value="5000" min="100" step="1000"
+                                    class="w-full pl-8 pr-12 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition">
+                                <span class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 text-xs">元/月</span>
+                            </div>
+                            <p class="mt-1.5 text-xs text-slate-500 bg-slate-50 p-2 rounded-lg border border-slate-100">
+                                💡 <strong>填寫說明：</strong>填入每個月固定能從薪水撥出來買股的金額。此數值對應 Excel <code class="text-emerald-700 font-mono">NPER</code> 的每期投入金額 (PMT)。
+                            </p>
+                        </div>
+
+                        <!-- 股利再投入設定開關 -->
+                        <div class="pt-2 border-t border-slate-100">
+                            <div class="flex items-center justify-between bg-emerald-50/70 p-3.5 rounded-xl border border-emerald-200/80">
+                                <div class="pr-3">
+                                    <span class="text-sm font-bold text-slate-800 block">股利全數再投入（複利滾存）</span>
+                                    <span class="text-xs text-slate-600">開啟時以殖利率作為月複利報酬率計算 NPER</span>
+                                </div>
+                                <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                                    <input type="checkbox" id="reinvestToggle" checked class="sr-only peer">
+                                    <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </section>
+
+            <!-- 3 & 4. 即時試算結果儀表板 + 視覺化累積進度圖表 (佔 7 欄) -->
+            <section class="lg:col-span-7 space-y-6">
+                
+                <!-- 錯誤或提示警告橫幅 (當輸入異常時顯示) -->
+                <div id="validation-banner" class="hidden bg-amber-50 border-l-4 border-amber-500 p-4 rounded-xl text-amber-800 text-sm">
+                    請輸入大於 0 的有效數值以進行計算。
+                </div>
+
+                <!-- 4 個核心計算指標卡片網格 -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    
+                    <!-- 核心計算 1：預估年化殖利率 (%) -->
+                    <div class="bg-white rounded-2xl p-5 card-shadow border border-slate-200/80 relative overflow-hidden">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">核心計算 1</span>
+                            <span class="text-xs text-slate-400 font-mono">年股利 ÷ 股價</span>
+                        </div>
+                        <p class="text-sm font-medium text-slate-600">預估年化殖利率</p>
+                        <div class="mt-1 flex items-baseline gap-2">
+                            <span id="res-yield" class="text-3xl font-extrabold text-slate-900">6.00%</span>
+                            <span class="text-xs text-emerald-600 font-semibold" id="res-monthly-rate">(月複利 0.500%)</span>
+                        </div>
+                        <p class="mt-2.5 text-xs text-slate-500 leading-relaxed" id="desc-yield">
+                            每投入 100 元本金，預估一年可領回 6.00 元現金股利。
+                        </p>
+                    </div>
+
+                    <!-- 核心計算 2：目標所需存股總本金 (元) -->
+                    <div class="bg-white rounded-2xl p-5 card-shadow border border-slate-200/80 relative overflow-hidden">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg">核心計算 2</span>
+                            <span class="text-xs text-slate-400 font-mono">年目標 ÷ 殖利率</span>
+                        </div>
+                        <p class="text-sm font-medium text-slate-600">目標所需存股總本金</p>
+                        <div class="mt-1 flex items-baseline gap-1.5">
+                            <span id="res-target-capital" class="text-3xl font-extrabold text-emerald-600">2,000,000</span>
+                            <span class="text-sm font-bold text-slate-600">元</span>
+                        </div>
+                        <p class="mt-2.5 text-xs text-slate-500 leading-relaxed" id="desc-target-capital">
+                            為了每年領到 120,000 元股利，你需要累積的總股票市值。
+                        </p>
+                    </div>
+
+                    <!-- 核心計算 3：需累積目標總張數 (張) & 每次配息 -->
+                    <div class="bg-white rounded-2xl p-5 card-shadow border border-slate-200/80 relative overflow-hidden">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">核心計算 3</span>
+                            <span class="text-xs text-slate-400 font-mono">總本金 ÷ (股價×1000)</span>
+                        </div>
+                        <p class="text-sm font-medium text-slate-600">需累積目標總張數</p>
+                        <div class="mt-1 flex items-baseline gap-2">
+                            <span id="res-target-lots" class="text-3xl font-extrabold text-slate-900">50.00</span>
+                            <span class="text-sm font-bold text-slate-600">張</span>
+                            <span class="text-xs text-slate-400" id="res-target-shares">(50,000 股)</span>
+                        </div>
+                        <p class="mt-2.5 text-xs text-slate-600 bg-emerald-50/80 px-2.5 py-1.5 rounded-lg border border-emerald-100" id="desc-payout-per-time">
+                            達標後每次<strong>季配息</strong>約可領 <strong class="text-emerald-700">30,000 元</strong>
+                        </p>
+                    </div>
+
+                    <!-- 核心計算 4：預計達成目標所需年數 (NPER) -->
+                    <div class="bg-gradient-to-br from-slate-900 to-slate-850 text-white rounded-2xl p-5 card-shadow border border-slate-700 relative overflow-hidden">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-bold uppercase tracking-wider text-emerald-300 bg-emerald-500/20 px-2.5 py-1 rounded-lg border border-emerald-400/30">核心計算 4 (NPER)</span>
+                            <span class="text-xs text-slate-400 font-mono">NPER(...) ÷ 12</span>
+                        </div>
+                        <p class="text-sm font-medium text-slate-300">預計達成目標所需年數</p>
+                        <div class="mt-1 flex items-baseline gap-2">
+                            <span id="res-years" class="text-3xl font-extrabold text-emerald-400">18.45</span>
+                            <span class="text-sm font-bold text-slate-200">年</span>
+                            <span class="text-xs text-slate-400" id="res-months">(約 221.4 個月)</span>
+                        </div>
+                        <p class="mt-2.5 text-xs text-slate-300 leading-relaxed" id="desc-nper-compare">
+                            若股利不再投入（純存本金），則需 <strong class="text-amber-300">33.33 年</strong>，複利幫你省下 <strong class="text-emerald-300">14.88 年</strong>！
+                        </p>
+                    </div>
+
+                </div>
+
+                <!-- 4. 視覺化資產累積進度圖表 -->
+                <div class="bg-white rounded-2xl p-6 card-shadow border border-slate-200/80">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+                        <div>
+                            <h3 class="text-base sm:text-lg font-bold text-slate-900">資產複利累積進度模擬圖</h3>
+                            <p class="text-xs text-slate-500">觀察「自行投入本金」與「股利再投入複利總資產」如何隨時間逼近目標線</p>
+                        </div>
+                        <div class="flex items-center gap-3 text-xs">
+                            <span class="inline-flex items-center gap-1.5 text-slate-600">
+                                <span class="w-3 h-3 rounded-full bg-emerald-500"></span> 總資產成長
+                            </span>
+                            <span class="inline-flex items-center gap-1.5 text-slate-600">
+                                <span class="w-3 h-3 rounded-full bg-slate-400"></span> 累積投入本金
+                            </span>
+                        </div>
+                    </div>
+                    <div class="relative w-full h-72 sm:h-80">
+                        <canvas id="growthChart"></canvas>
+                    </div>
+                </div>
+
+            </section>
+        </div>
+
+        <section id="extras" class="space-y-8">
+        <!-- A. 標的資料表 -->
+        <div class="bg-white rounded-2xl p-6 card-shadow border border-slate-200/80">
+            <h2 class="text-lg font-bold text-slate-900">📁 標的資料表（可編輯）</h2>
+            <div class="text-xs text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-100 my-3">💡 <strong>填寫說明：</strong>每列一檔標的：填名稱、目前股價、過去 5 年每股現金股利（由舊到新，用逗號分隔）。預設為<strong>虛構示範資料，非真實股票</strong>；請依證交所或公開資訊觀測站改成真實資料。上方選單與下方推薦都使用這張表。</div>
+            <div class="overflow-x-auto"><table class="w-full text-sm" id="candTbl"></table></div>
+        <div class="mt-4 bg-emerald-50/70 border border-emerald-200 rounded-xl p-3">
+                <label for="tkCode" class="block text-sm font-semibold text-slate-700 mb-1">🔎 輸入股票代碼自動帶入</label>
+                <div class="flex flex-wrap gap-2 items-center">
+                    <input id="tkCode" type="text" maxlength="6" placeholder="例：0056、2330" class="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm w-40" onkeydown="if(event.key==='Enter')lookupStock()">
+                    <button type="button" onclick="lookupStock()" class="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-sm rounded-lg">查詢並加入資料表</button>
+                    <span id="tkMsg" class="text-xs text-slate-600"></span>
+                </div>
+                <p class="mt-1.5 text-xs text-slate-600">💡 <strong>填寫說明：</strong>輸入台股代碼（上市櫃皆可），系統會抓目前股價與近 5 個完整年度的每股現金股利（同一年多次配息會加總）。資料來源為 Yahoo Finance（非官方，可能延遲、缺漏或與實際不同），請務必用公開資訊觀測站核對。需部署在 Cloudflare Pages 才能查詢。</p>
+            </div>
+        </div>
+
+        <!-- B. 股票量化分析 -->
+        <div class="bg-white rounded-2xl p-6 card-shadow border border-slate-200/80">
+            <div class="flex items-center gap-3 mb-3"><span class="w-8 h-8 rounded-xl bg-emerald-600 text-white font-bold text-sm flex items-center justify-center shrink-0">A</span>
+            <div><h2 class="text-lg font-bold text-slate-900">股票量化分析：股利穩不穩？</h2><p class="text-xs text-slate-500">用數字衡量這檔股票過去的股利有多穩定</p></div></div>
+            <label for="divHist" class="block text-sm font-semibold text-slate-700 mb-1">過去每年每股股利（元，由舊到新）</label>
+            <input id="divHist" type="text" value="1.8,2.0,2.2,2.3,2.4" oninput="renderExtras()" class="w-full px-2 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <p class="mt-1.5 text-xs text-slate-500 bg-slate-50 p-2 rounded-lg border border-slate-100">💡 <strong>填寫說明：</strong>至少 2 年、建議 5 年，用逗號分隔。選了標的會自動帶入。</p>
+            <div id="quantOut" class="grid grid-cols-2 lg:grid-cols-3 gap-3 mt-4"></div>
+            <div class="mt-4 text-xs text-slate-600 bg-slate-50 rounded-xl p-3 border border-slate-200 space-y-1">
+                <p><strong>計算說明：</strong>平均股利＝AVERAGE；標準差＝STDEV.S（樣本）；變異係數 CV＝標準差÷平均（越小越穩）；年化成長率 CAGR＝(最新÷最舊)^(1÷(年數−1))−1；保守殖利率＝MAX(0, 平均−標準差)÷股價；穩定度評分＝100×(1−CV)，限制在 0～100。</p>
+            </div>
+        </div>
+
+        <!-- C. 情景推演 -->
+        <div class="bg-white rounded-2xl p-6 card-shadow border border-slate-200/80">
+            <div class="flex items-center gap-3 mb-3"><span class="w-8 h-8 rounded-xl bg-emerald-600 text-white font-bold text-sm flex items-center justify-center shrink-0">B</span>
+            <div><h2 class="text-lg font-bold text-slate-900">情景推演：如果股利或股價變了？</h2><p class="text-xs text-slate-500">比較悲觀、基準、樂觀三種未來，達標時間差多少</p></div></div>
+            <p class="text-xs text-slate-500 bg-slate-50 p-2 rounded-lg border border-slate-100 mb-3">💡 <strong>填寫說明：</strong>在每個情境填「股利變動 %」與「買進股價變動 %」（例：−30 代表減少 30%）。其餘條件沿用步驟 1～3。情境殖利率＝股利×(1+股利變動)÷[股價×(1+股價變動)]。</p>
+            <div class="overflow-x-auto"><table class="w-full text-sm" id="scnTbl"></table></div>
+            <div id="scnBars" class="mt-4 space-y-2"></div>
+        </div>
+
+        <!-- D. 推薦 -->
+        <div class="bg-white rounded-2xl p-6 card-shadow border border-slate-200/80">
+            <div class="flex items-center gap-3 mb-3"><span class="w-8 h-8 rounded-xl bg-slate-900 text-white font-bold text-sm flex items-center justify-center shrink-0">C</span>
+            <div><h2 class="text-lg font-bold text-slate-900">依目標股利推薦標的（教學用）</h2><p class="text-xs text-slate-500">輸入你預計每月想領多少，從資料表中排出適合度</p></div></div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div><label for="recoTarget" class="block text-sm font-semibold text-slate-700 mb-1">預計每月領取股利（元）</label>
+                <input id="recoTarget" type="number" value="10000" min="100" step="500" oninput="renderExtras()" class="w-full px-2 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <p class="mt-1 text-xs text-slate-500">💡 填你希望的月股利；起始本金與每月投入沿用步驟 3。</p></div>
+                <div><label for="recoPref" class="block text-sm font-semibold text-slate-700 mb-1">你的偏好</label>
+                <select id="recoPref" onchange="renderExtras()" class="w-full px-2 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"><option value="c">保守：重視股利穩定</option><option value="b" selected>平衡</option><option value="a">積極：重視殖利率與速度</option></select>
+                <p class="mt-1 text-xs text-slate-500">💡 偏好只改變三項分數的權重。</p></div>
+            </div>
+            <div class="bg-amber-50 border-l-4 border-amber-500 rounded-xl p-3 mt-4 text-xs sm:text-sm text-amber-900 leading-relaxed">
+                <strong>⚠️ 免責聲明：</strong>本推薦只是把你輸入的資料用固定公式打分數、排序，用來學習量化思考，<strong>不是投資建議，也不是買賣建議</strong>。分數高不代表會賺錢；標的資料表為虛構示範，過去股利不代表未來，不保證配息或獲利。未計入股價漲跌、交易成本、稅費與二代健保補充保費。實際投資前請自行查證，必要時諮詢合格專業人士，並自行承擔風險。
+            </div>
+            <div class="overflow-x-auto mt-4"><table class="w-full text-sm" id="recoTbl"></table></div>
+            <p class="mt-3 text-xs text-slate-600 bg-slate-50 rounded-xl p-3 border border-slate-200"><strong>評分公式：</strong>用「5 年平均股利」計算 → 殖利率分＝MIN(100, 殖利率÷8%×100)；穩定度分＝100×(1−CV)；速度分＝MAX(0, 100−4×達成年數)。總分＝權重×三項分數（保守 0.2／0.5／0.3；平衡 0.35／0.35／0.3；積極 0.5／0.15／0.35，順序為殖利率／穩定度／速度）。</p>
+        </div>
+
+        <!-- Excel 驗算（新功能） -->
+        <div class="bg-white rounded-2xl p-6 card-shadow border border-slate-200/80">
+            <h2 class="text-lg font-bold text-slate-900">📋 新功能 Excel 驗算</h2>
+            <p class="text-sm text-slate-600 my-2">按下按鈕複製後，到 Excel 點 A1 貼上，公式會自動計算，數字應與網站一致（小數四捨五入可能有差異）。若公式顯示成文字，請先把格式改成「通用格式」。</p>
+            <button type="button" onclick="copyExcelQuant()" class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium rounded-xl mr-2 mb-2">複製「量化分析＋情景推演」驗算表</button>
+            <button type="button" onclick="copyExcelReco()" class="px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium rounded-xl mb-2">複製「推薦評分」驗算表</button>
+        </div>
+    </section>
+
+    <!-- 5. 金融核心計算與 Excel 驗算對照區 -->
+        <section class="bg-white rounded-2xl p-6 sm:p-8 card-shadow border border-slate-200/80">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-6 border-b border-slate-200">
+                <div>
+                    <span class="inline-block px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold mb-2">
+                        透明公式・作業驗算專區
+                    </span>
+                    <h2 class="text-xl sm:text-2xl font-bold text-slate-900">金融核心計算公式與 Excel 驗算對照表</h2>
+                    <p class="text-sm text-slate-600 mt-1">
+                        本網站所有數字皆採用標準財務工程公式，不隱藏任何黑箱參數。你可以直接複製下方公式貼入 Excel 儲存格進行交叉驗算（假設輸入參數位於 <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-800 font-mono text-xs">B2:B7</code>）。
+                    </p>
+                </div>
+                <button type="button" onclick="copyCurrentSummary()" class="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium rounded-xl transition shadow-sm">
+                    <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
+                    複製目前試算數據（方便貼入 Excel）
+                </button>
+            </div>
+
+            <!-- Excel 輸入儲存格配置參考提示 -->
+            <div class="my-5 bg-slate-50 rounded-xl p-4 border border-slate-200/80 text-xs sm:text-sm text-slate-700">
+                <p class="font-bold text-slate-900 mb-2">📋 建議 Excel「驗算工作表」輸入儲存格對照配置：</p>
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 font-mono text-xs">
+                    <div class="bg-white p-2 rounded-lg border border-slate-200"><span class="text-emerald-700 font-bold">B2</span>：目標月領股利</div>
+                    <div class="bg-white p-2 rounded-lg border border-slate-200"><span class="text-emerald-700 font-bold">B3</span>：每年配息次數</div>
+                    <div class="bg-white p-2 rounded-lg border border-slate-200"><span class="text-emerald-700 font-bold">B4</span>：目前股價</div>
+                    <div class="bg-white p-2 rounded-lg border border-slate-200"><span class="text-emerald-700 font-bold">B5</span>：預估年化股利</div>
+                    <div class="bg-white p-2 rounded-lg border border-slate-200"><span class="text-emerald-700 font-bold">B6</span>：已有存股本金</div>
+                    <div class="bg-white p-2 rounded-lg border border-slate-200"><span class="text-emerald-700 font-bold">B7</span>：每月定期投入</div>
+                </div>
+            </div>
+
+            <!-- 4 大核心計算表格 -->
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="border-b-2 border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
+                            <th class="py-3 px-4">核心計算項目</th>
+                            <th class="py-3 px-4">數學定義與金融概念</th>
+                            <th class="py-3 px-4">對應 Excel 公式 (可直接複製)</th>
+                            <th class="py-3 px-4 text-right">目前試算結果</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 text-sm">
+                        <!-- Row 1 -->
+                        <tr class="hover:bg-slate-50/80 transition">
+                            <td class="py-4 px-4 font-bold text-slate-900 whitespace-nowrap">
+                                1. 預估年化殖利率
+                            </td>
+                            <td class="py-4 px-4 text-slate-600">
+                                <div><code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded font-mono">預估年現金股利 ÷ 目前股價</code></div>
+                                <div class="text-xs text-slate-500 mt-1">衡量每單位股價每年能產生的現金股利報酬率。</div>
+                            </td>
+                            <td class="py-4 px-4">
+                                <div class="flex items-center gap-2">
+                                    <code id="excel-f1" class="text-xs bg-emerald-50 text-emerald-900 border border-emerald-200 px-2.5 py-1.5 rounded-lg font-mono">=B5/B4</code>
+                                    <button type="button" onclick="copyText('=B5/B4')" class="text-xs text-slate-500 hover:text-emerald-600 underline shrink-0">複製</button>
+                                </div>
+                            </td>
+                            <td class="py-4 px-4 text-right font-mono font-bold text-slate-900" id="tbl-val-1">6.00%</td>
+                        </tr>
+
+                        <!-- Row 2 -->
+                        <tr class="hover:bg-slate-50/80 transition">
+                            <td class="py-4 px-4 font-bold text-slate-900 whitespace-nowrap">
+                                2. 目標所需總本金
+                            </td>
+                            <td class="py-4 px-4 text-slate-600">
+                                <div><code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded font-mono">(目標月領股利 × 12) ÷ 預估年化殖利率</code></div>
+                                <div class="text-xs text-slate-500 mt-1">從「目標年現金流」反推所需的資產總市值（永續年金現值概念）。</div>
+                            </td>
+                            <td class="py-4 px-4">
+                                <div class="flex items-center gap-2">
+                                    <code id="excel-f2" class="text-xs bg-emerald-50 text-emerald-900 border border-emerald-200 px-2.5 py-1.5 rounded-lg font-mono">=(B2*12)/B9</code>
+                                    <button type="button" onclick="copyText('=(B2*12)/B9')" class="text-xs text-slate-500 hover:text-emerald-600 underline shrink-0">複製</button>
+                                </div>
+                                <span class="text-[11px] text-slate-400 block mt-1">*假設 B9 為殖利率儲存格</span>
+                            </td>
+                            <td class="py-4 px-4 text-right font-mono font-bold text-emerald-600" id="tbl-val-2">2,000,000 元</td>
+                        </tr>
+
+                        <!-- Row 3 -->
+                        <tr class="hover:bg-slate-50/80 transition">
+                            <td class="py-4 px-4 font-bold text-slate-900 whitespace-nowrap">
+                                3. 目標張數與單次領息
+                            </td>
+                            <td class="py-4 px-4 text-slate-600">
+                                <div><code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded font-mono">目標總本金 ÷ (股價 × 1000)</code></div>
+                                <div class="text-xs text-slate-500 mt-1">台股 1 張為 1,000 股；每次配息金額 = <code class="font-mono">(目標月領 × 12) ÷ 配息次數</code>。</div>
+                            </td>
+                            <td class="py-4 px-4">
+                                <div class="flex items-center gap-2">
+                                    <code id="excel-f3" class="text-xs bg-emerald-50 text-emerald-900 border border-emerald-200 px-2.5 py-1.5 rounded-lg font-mono">=B10/(B4*1000)</code>
+                                    <button type="button" onclick="copyText('=B10/(B4*1000)')" class="text-xs text-slate-500 hover:text-emerald-600 underline shrink-0">複製</button>
+                                </div>
+                                <span class="text-[11px] text-slate-400 block mt-1">*假設 B10 為目標總本金儲存格</span>
+                            </td>
+                            <td class="py-4 px-4 text-right font-mono font-bold text-slate-900" id="tbl-val-3">50.00 張</td>
+                        </tr>
+
+                        <!-- Row 4 -->
+                        <tr class="hover:bg-slate-50/80 transition">
+                            <td class="py-4 px-4 font-bold text-slate-900 whitespace-nowrap">
+                                4. 達成目標所需年數
+                            </td>
+                            <td class="py-4 px-4 text-slate-600">
+                                <div><code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded font-mono">NPER(殖利率÷12, -月投入, -已有本金, 目標本金) ÷ 12</code></div>
+                                <div class="text-xs text-slate-500 mt-1">假設股價不變、股利全數再投入的月複利時間價值模型（期末投入 type=0）。若關閉再投入則為純線性累積。</div>
+                            </td>
+                            <td class="py-4 px-4">
+                                <div class="flex items-center gap-2">
+                                    <code id="excel-f4" class="text-xs bg-emerald-50 text-emerald-900 border border-emerald-200 px-2.5 py-1.5 rounded-lg font-mono">=NPER(B9/12, -B7, -B6, B10)/12</code>
+                                    <button type="button" onclick="copyText('=NPER(B9/12, -B7, -B6, B10)/12')" class="text-xs text-slate-500 hover:text-emerald-600 underline shrink-0">複製</button>
+                                </div>
+                            </td>
+                            <td class="py-4 px-4 text-right font-mono font-bold text-slate-900" id="tbl-val-4">18.45 年</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 6. 頁尾重要聲明與資料來源註明 (Footer) -->
+    <footer class="bg-slate-900 text-slate-300 border-t border-slate-800 mt-12">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-4">
+            <!-- 醒目風險警語 -->
+            <div class="bg-amber-500/10 border border-amber-400/30 rounded-xl p-4 flex items-start gap-3">
+                <svg class="w-5 h-5 text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                </svg>
+                <div class="text-xs sm:text-sm text-amber-200 leading-relaxed">
+                    <strong class="font-bold text-amber-300">重要投資風險與假設聲明：</strong>
+                    本試算工具所使用之「殖利率」與「年化股利」皆為假設值，過去配息紀錄不代表未來績效，實際配息金額與股價會隨市場波動而改變，<strong>不保證獲利與配息</strong>。此外，模型預設「股價維持不變」且「未扣除交易手續費、證交稅及二代健保補充保費」。
+                </div>
+            </div>
+
+            <!-- 資料來源與專題說明 -->
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 text-xs text-slate-400 pt-2">
+                <div>
+                    <p class="font-semibold text-slate-300 mb-1">📊 公開資料查詢來源建議：</p>
+                    <p>台股即時行情與歷史股利發放紀錄，可參考 <a href="https://www.twse.com.tw/" target="_blank" rel="noopener" class="text-emerald-400 hover:underline">臺灣證券交易所 (TWSE)</a>、<a href="https://www.tpex.org.tw/" target="_blank" rel="noopener" class="text-emerald-400 hover:underline">證券櫃檯買賣中心 (TPEx)</a> 或 <a href="https://mops.twse.com.tw/" target="_blank" rel="noopener" class="text-emerald-400 hover:underline">公開資訊觀測站 (MOPS)</a>。</p>
+                </div>
+                <div class="sm:text-right shrink-0">
+                    <p class="text-slate-300 font-medium">金融數據分析與 Excel 運用 — 期末專題作品</p>
+                    <p>核心財務模型與 Excel <code class="font-mono text-slate-300">NPER</code> 函數 100% 同步驗證</p>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- 核心財務計算與互動邏輯 -->
+    <script>
+        // 全局圖表實例
+        let growthChartInstance = null;
+
+        // 格式化千分位數字
+        function formatNumber(num, decimals = 0) {
+            if (!isFinite(num) || isNaN(num)) return '-';
+            return num.toLocaleString('zh-TW', {
+                minimumFractionDigits: decimals,
+                maximumFractionDigits: decimals
+            });
+        }
+
+        // 顯示底部提示框 (取代 alert)
+        function showToast(message) {
+            const toastBox = document.getElementById('toast-box');
+            const toastMsg = document.getElementById('toast-message');
+            toastMsg.textContent = message;
+            toastBox.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toastBox.classList.add('translate-y-20', 'opacity-0');
+            }, 2600);
+        }
+
+        // 複製文字到剪貼簿 (相容 iframe 環境)
+        function copyText(text) {
+            const tempInput = document.createElement('textarea');
+            tempInput.value = text;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            try {
+                document.execCommand('copy');
+                showToast(`已複製公式：${text}`);
+            } catch (err) {
+                showToast('複製失敗，請手動選取複製');
+            }
+            document.body.removeChild(tempInput);
+        }
+
+        // 複製目前試算數據摘要 (方便貼入 Excel 驗算)
+        function copyCurrentSummary() {
+            const targetMonthly = document.getElementById('targetMonthlyDiv').value;
+            const freq = document.getElementById('payoutFreq').value;
+            const price = document.getElementById('stockPrice').value;
+            const divPerShare = document.getElementById('annualDivPerShare').value;
+            const initialCap = document.getElementById('initialCapital').value;
+            const monthlyContrib = document.getElementById('monthlyContribution').value;
+
+            const yieldPct = document.getElementById('res-yield').textContent;
+            const targetCap = document.getElementById('res-target-capital').textContent;
+            const targetLots = document.getElementById('res-target-lots').textContent;
+            const years = document.getElementById('res-years').textContent;
+
+            const summaryText = 
+`[存股領股利目標計算器 - 驗算紀錄]
+目標月領股利: ${targetMonthly} 元
+每年配息次數: ${freq} 次
+目前股價: ${price} 元
+預估年化股利: ${divPerShare} 元/股
+已有存股本金: ${initialCap} 元
+每月定期投入: ${monthlyContrib} 元
+--- 試算結果 ---
+1. 預估年化殖利率: ${yieldPct}
+2. 目標所需總本金: ${targetCap} 元
+3. 需累積目標張數: ${targetLots} 張
+4. 預計達成年數: ${years} 年`;
+
+            copyText(summaryText);
+            showToast('已複製完整輸入與試算結果摘要！');
+        }
+
+        /**
+         * 標準金融 NPER 函數實作 (與 Excel NPER(rate, pmt, pv, fv, type=0) 完全一致)
+         * 公式：
+         * 若 rate == 0: nper = -(pv + fv) / pmt
+         * 若 rate != 0: nper = ln((pmt - fv * rate) / (pmt + pv * rate)) / ln(1 + rate)
+         * 注意符號慣例：投入資金 (pv, pmt) 為負值，未來目標金額 (fv) 為正值
+         */
+        function calculateExcelNPER(rate, pmt, pv, fv) {
+            if (rate === 0) {
+                if (pmt === 0) return Infinity;
+                return -(pv + fv) / pmt;
+            }
+            const numerator = pmt - fv * rate;
+            const denominator = pmt + pv * rate;
+            if (denominator === 0 || (numerator / denominator) <= 0) {
+                return Infinity;
+            }
+            return Math.log(numerator / denominator) / Math.log(1 + rate);
+        }
+
+        // 一鍵帶入 3 組預設驗算情境
+        function applyPreset(presetId) {
+            if (presetId === 1) {
+                // 情境 1：小資加薪 (月領 1 萬，高股息 ETF 假設)
+                document.getElementById('targetMonthlyDiv').value = 10000;
+                document.getElementById('payoutFreq').value = "4";
+                document.getElementById('stockPrice').value = 40;
+                document.getElementById('annualDivPerShare').value = 2.4;
+                document.getElementById('initialCapital').value = 0;
+                document.getElementById('monthlyContribution').value = 5000;
+                document.getElementById('reinvestToggle').checked = true;
+                showToast('已帶入「情境 1：小資加薪 (月領1萬)」');
+            } else if (presetId === 2) {
+                // 情境 2：穩健中產 (月領 3 萬，已有 30 萬本金，每月存 1.5 萬)
+                document.getElementById('targetMonthlyDiv').value = 30000;
+                document.getElementById('payoutFreq').value = "4";
+                document.getElementById('stockPrice').value = 25;
+                document.getElementById('annualDivPerShare').value = 1.5;
+                document.getElementById('initialCapital').value = 300000;
+                document.getElementById('monthlyContribution').value = 15000;
+                document.getElementById('reinvestToggle').checked = true;
+                showToast('已帶入「情境 2：穩健中產 (月領3萬)」');
+            } else if (presetId === 3) {
+                // 情境 3：財務自由 (月領 6 萬，月配息標的，已有 100 萬本金，每月存 3 萬)
+                document.getElementById('targetMonthlyDiv').value = 60000;
+                document.getElementById('payoutFreq').value = "12";
+                document.getElementById('stockPrice').value = 20;
+                document.getElementById('annualDivPerShare').value = 1.4;
+                document.getElementById('initialCapital').value = 1000000;
+                document.getElementById('monthlyContribution').value = 30000;
+                document.getElementById('reinvestToggle').checked = true;
+                showToast('已帶入「情境 3：財務自由 (月領6萬)」');
+            }
+            recalculateAll();
+        }
+
+        // 主計算與畫面更新函數
+        function recalculateAll() {
+            const targetMonthlyDiv = parseFloat(document.getElementById('targetMonthlyDiv').value);
+            const payoutFreq = parseInt(document.getElementById('payoutFreq').value, 10);
+            const stockPrice = parseFloat(document.getElementById('stockPrice').value);
+            const annualDivPerShare = parseFloat(document.getElementById('annualDivPerShare').value);
+            const initialCapital = parseFloat(document.getElementById('initialCapital').value) || 0;
+            const monthlyContribution = parseFloat(document.getElementById('monthlyContribution').value);
+            const isReinvest = document.getElementById('reinvestToggle').checked;
+
+            const banner = document.getElementById('validation-banner');
+
+            // 驗證輸入合法性
+            if (isNaN(targetMonthlyDiv) || targetMonthlyDiv <= 0 ||
+                isNaN(stockPrice) || stockPrice <= 0 ||
+                isNaN(annualDivPerShare) || annualDivPerShare <= 0 ||
+                initialCapital < 0 ||
+                isNaN(monthlyContribution) || monthlyContribution < 0 ||
+                (initialCapital === 0 && monthlyContribution === 0)) {
+                banner.classList.remove('hidden');
+                return;
+            } else {
+                banner.classList.add('hidden');
+            }
+
+            // --- 核心計算 1：預估年化殖利率 (%) ---
+            const dividendYield = annualDivPerShare / stockPrice; // 小數形式，例如 0.06
+            const monthlyRate = dividendYield / 12;
+
+            // --- 核心計算 2：目標所需存股總本金 (元) ---
+            const targetAnnualDiv = targetMonthlyDiv * 12;
+            const targetTotalCapital = targetAnnualDiv / dividendYield;
+
+            // --- 核心計算 3：需累積目標總張數 (張) & 每次配息金額 ---
+            const costPerLot = stockPrice * 1000;
+            const targetLots = targetTotalCapital / costPerLot;
+            const targetShares = targetTotalCapital / stockPrice;
+            const payoutPerTime = targetAnnualDiv / payoutFreq;
+
+            const freqLabelMap = { 12: '月配息', 4: '季配息', 1: '年配息' };
+            const freqLabel = freqLabelMap[payoutFreq] || '配息';
+
+            // --- 核心計算 4：預計達成目標所需年數 (NPER) ---
+            // 若目前已有本金已大於等於目標總本金，則所需年數為 0
+            let monthsNeeded = 0;
+            let linearMonthsNeeded = 0;
+
+            if (initialCapital >= targetTotalCapital) {
+                monthsNeeded = 0;
+                linearMonthsNeeded = 0;
+            } else {
+                // 純存本金（不計複利）所需月數
+                linearMonthsNeeded = monthlyContribution > 0 
+                    ? (targetTotalCapital - initialCapital) / monthlyContribution 
+                    : Infinity;
+
+                if (isReinvest) {
+                    // 股利全數再投入：使用 Excel 標準 NPER(rate, -pmt, -pv, fv)
+                    monthsNeeded = calculateExcelNPER(monthlyRate, -monthlyContribution, -initialCapital, targetTotalCapital);
+                } else {
+                    // 關閉股利再投入：僅靠每月投入本金累積
+                    monthsNeeded = linearMonthsNeeded;
+                }
+            }
+
+            const yearsNeeded = monthsNeeded / 12;
+            const linearYearsNeeded = linearMonthsNeeded / 12;
+            const savedYears = Math.max(0, linearYearsNeeded - yearsNeeded);
+
+            // 更新 UI 卡片數字
+            document.getElementById('res-yield').textContent = (dividendYield * 100).toFixed(2) + '%';
+            document.getElementById('res-monthly-rate').textContent = `(月複利 ${(monthlyRate * 100).toFixed(3)}%)`;
+            document.getElementById('desc-yield').textContent = `每投入 100 元本金，預估一年可領回 ${(dividendYield * 100).toFixed(2)} 元現金股利。`;
+
+            document.getElementById('res-target-capital').textContent = formatNumber(targetTotalCapital, 0);
+            document.getElementById('desc-target-capital').textContent = `為了每年領到 ${formatNumber(targetAnnualDiv, 0)} 元股利，你需要累積的總股票市值。`;
+
+            document.getElementById('res-target-lots').textContent = formatNumber(targetLots, 2);
+            document.getElementById('res-target-shares').textContent = `(${formatNumber(targetShares, 0)} 股)`;
+            document.getElementById('desc-payout-per-time').innerHTML = `達標後每次<strong>${freqLabel}</strong>約可領 <strong class="text-emerald-700">${formatNumber(payoutPerTime, 0)} 元</strong>`;
+
+            if (!isFinite(yearsNeeded)) {
+                document.getElementById('res-years').textContent = '無法達成';
+                document.getElementById('res-months').textContent = '(請增加每月投入)';
+                document.getElementById('desc-nper-compare').textContent = '目前每月投入金額為 0 且初始本金不足，無法達成目標。';
+            } else {
+                document.getElementById('res-years').textContent = yearsNeeded.toFixed(2);
+                document.getElementById('res-months').textContent = `(約 ${monthsNeeded.toFixed(1)} 個月)`;
+
+                if (initialCapital >= targetTotalCapital) {
+                    document.getElementById('desc-nper-compare').innerHTML = `恭喜！你目前的已有本金已達成或超越目標本金！`;
+                } else if (isReinvest && isFinite(linearYearsNeeded)) {
+                    document.getElementById('desc-nper-compare').innerHTML = `若股利不再投入（純存本金），則需 <strong class="text-amber-300">${linearYearsNeeded.toFixed(2)} 年</strong>，複利幫你省下 <strong class="text-emerald-300">${savedYears.toFixed(2)} 年</strong>！`;
+                } else {
+                    document.getElementById('desc-nper-compare').innerHTML = `目前已關閉「股利再投入」，僅以每月投入本金線性累積計算。`;
+                }
+            }
+
+            // 更新對照表格右欄數值與 Excel 公式提示
+            document.getElementById('tbl-val-1').textContent = (dividendYield * 100).toFixed(2) + '%';
+            document.getElementById('tbl-val-2').textContent = formatNumber(targetTotalCapital, 0) + ' 元';
+            document.getElementById('tbl-val-3').textContent = formatNumber(targetLots, 2) + ' 張';
+            document.getElementById('tbl-val-4').textContent = isFinite(yearsNeeded) ? yearsNeeded.toFixed(2) + ' 年' : '無法達成';
+
+            const excelF4El = document.getElementById('excel-f4');
+            if (isReinvest) {
+                excelF4El.textContent = '=NPER(B9/12, -B7, -B6, B10)/12';
+            } else {
+                excelF4El.textContent = '=(B10 - B6) / (B7 * 12)';
+            }
+
+            // 更新圖表
+            updateGrowthChart(initialCapital, monthlyContribution, monthlyRate, targetTotalCapital, yearsNeeded, isReinvest);
+        }
+
+        // 繪製/更新資產累積曲線圖
+        function updateGrowthChart(initialCapital, monthlyContribution, monthlyRate, targetTotalCapital, yearsNeeded, isReinvest) {
+            const ctx = document.getElementById('growthChart').getContext('2d');
+
+            // 決定圖表顯示總年數（至少顯示 5 年，最多限制 50 年以免圖表過密）
+            let displayYears = isFinite(yearsNeeded) ? Math.ceil(yearsNeeded) : 30;
+            displayYears = Math.max(5, Math.min(displayYears, 50));
+
+            const labels = [];
+            const totalAssetsData = [];
+            const principalData = [];
+            const targetLineData = [];
+
+            let currentAsset = initialCapital;
+            let currentPrincipal = initialCapital;
+            const effectiveMonthlyRate = isReinvest ? monthlyRate : 0;
+
+            for (let year = 0; year <= displayYears; year++) {
+                labels.push(`第 ${year} 年`);
+                totalAssetsData.push(Math.round(currentAsset));
+                principalData.push(Math.round(currentPrincipal));
+                targetLineData.push(Math.round(targetTotalCapital));
+
+                // 模擬接下來 12 個月複利累積 (與 Excel FV / NPER 期末投入邏輯完全一致)
+                for (let m = 0; m < 12; m++) {
+                    currentAsset = currentAsset * (1 + effectiveMonthlyRate) + monthlyContribution;
+                    currentPrincipal += monthlyContribution;
+                }
+            }
+
+            if (growthChartInstance) {
+                growthChartInstance.destroy();
+            }
+
+            growthChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: isReinvest ? '總資產 (本金 + 股利複利)' : '總資產 (僅累積本金)',
+                            data: totalAssetsData,
+                            borderColor: '#10b981', // Emerald 500
+                            backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                            borderWidth: 3,
+                            fill: true,
+                            tension: 0.3,
+                            pointRadius: displayYears <= 25 ? 3 : 1,
+                            pointHoverRadius: 6
+                        },
+                        {
+                            label: '自行投入累積本金',
+                            data: principalData,
+                            borderColor: '#94a3b8', // Slate 400
+                            backgroundColor: 'transparent',
+                            borderWidth: 2,
+                            borderDash: [5, 5],
+                            fill: false,
+                            tension: 0.1,
+                            pointRadius: 0,
+                            pointHoverRadius: 5
+                        },
+                        {
+                            label: '目標所需總本金線',
+                            data: targetLineData,
+                            borderColor: '#0f172a', // Slate 900
+                            borderWidth: 1.5,
+                            borderDash: [3, 3],
+                            fill: false,
+                            pointRadius: 0,
+                            pointHoverRadius: 0
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false,
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                usePointStyle: true,
+                                boxWidth: 8,
+                                font: { family: 'Inter, Noto Sans TC', size: 12 }
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                            padding: 12,
+                            cornerRadius: 10,
+                            callbacks: {
+                                label: function(context) {
+                                    return `${context.dataset.label}: $${context.parsed.y.toLocaleString('zh-TW')} 元`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            ticks: {
+                                maxTicksLimit: 10,
+                                font: { size: 11 }
+                            }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: '#f1f5f9' },
+                            ticks: {
+                                font: { size: 11 },
+                                callback: function(value) {
+                                    if (value >= 10000) {
+                                        return (value / 10000).toFixed(0) + ' 萬';
+                                    }
+                                    return value;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 綁定所有輸入事件進行即時試算
+        window.addEventListener('DOMContentLoaded', () => {
+            const inputIds = [
+                'targetMonthlyDiv',
+                'payoutFreq',
+                'stockPrice',
+                'annualDivPerShare',
+                'initialCapital',
+                'monthlyContribution',
+                'reinvestToggle'
+            ];
+
+            inputIds.forEach(id => {
+                const el = document.getElementById(id);
+                el.addEventListener('input', recalculateAll);
+                el.addEventListener('change', recalculateAll);
+            });
+
+            // 初次載入執行預設計算
+            recalculateAll();
+        });
+    </script>
+<script>
+// ===== 新增功能：標的資料表、股利量化分析、情景推演、推薦評分 =====
+// 以下標的皆為「虛構示範資料」，請使用者自行改成查證後的真實資料
+const CANDS=[
+ {n:'高股息ETF（示範A）',p:40,d:'1.8,2.0,2.2,2.3,2.4'},
+ {n:'金融股（示範B）',p:30,d:'1.2,1.5,1.0,1.6,1.8'},
+ {n:'月配息ETF（示範C）',p:20,d:'1.0,1.1,1.2,1.3,1.4'},
+ {n:'電信龍頭股（示範D）',p:120,d:'4.6,4.6,4.8,4.9,5.0'},
+ {n:'市值型ETF（示範E）',p:150,d:'2.5,3.0,3.2,3.8,4.0'},
+ {n:'景氣循環股（示範F）',p:60,d:'5.0,1.0,6.0,2.0,4.0'}
+];
+const SCN=[{n:'悲觀',dd:-30,dp:10},{n:'基準',dd:0,dp:0},{n:'樂觀',dd:15,dp:-5}];
+const WTS={c:[.2,.5,.3],b:[.35,.35,.3],a:[.5,.15,.35]};
+const G=id=>document.getElementById(id);
+const INPC='px-2 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500';
+const parseH=s=>(s||'').split(/[,，\s]+/).map(parseFloat).filter(v=>isFinite(v)&&v>=0);
+const mean=a=>a.reduce((x,v)=>x+v,0)/a.length;
+const sdv=a=>{if(a.length<2)return NaN;const m=mean(a);return Math.sqrt(a.reduce((x,v)=>x+(v-m)**2,0)/(a.length-1))};
+const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+function stats(a,price){const m=mean(a),s=sdv(a),cv=s/m;
+ return{n:a.length,m,s,cv,cagr:a[0]>0?Math.pow(a[a.length-1]/a[0],1/(a.length-1))-1:NaN,cons:Math.max(0,m-s)/price,stab:clamp(100*(1-cv),0,100)}}
+function yrs(y,T,init,pm,re){if(init>=T)return 0;if(re)return calculateExcelNPER(y/12,-pm,-init,T)/12;return pm>0?(T-init)/pm/12:Infinity}
+function ctx(){return{mon:parseFloat(G('targetMonthlyDiv').value),price:parseFloat(G('stockPrice').value),div:parseFloat(G('annualDivPerShare').value),
+ init:parseFloat(G('initialCapital').value)||0,pm:parseFloat(G('monthlyContribution').value),re:G('reinvestToggle').checked,freq:G('payoutFreq').value}}
+const yt=v=>isFinite(v)?v.toFixed(2)+' 年':'無法達成';
+
+function initExtras(){
+ G('candTbl').innerHTML='<tr class="text-xs text-slate-500 text-left"><th class="p-1">名稱</th><th class="p-1">股價（元）</th><th class="p-1">近5年每股股利（逗號分隔）</th></tr>'+
+  CANDS.map((c,i)=>`<tr><td class="p-1"><input class="${INPC} w-full min-w-[9rem]" value="${c.n}" oninput="CANDS[${i}].n=this.value;fillPick();renderExtras()"></td>
+  <td class="p-1"><input type="number" min="0" step="0.1" class="${INPC} w-24" value="${c.p}" oninput="CANDS[${i}].p=parseFloat(this.value);renderExtras()"></td>
+  <td class="p-1"><input class="${INPC} w-full min-w-[11rem]" value="${c.d}" oninput="CANDS[${i}].d=this.value;renderExtras()"></td></tr>`).join('');
+ G('scnTbl').innerHTML='<tr class="text-xs text-slate-500 text-left"><th class="p-1">情境</th><th class="p-1">股利變動 %</th><th class="p-1">股價變動 %</th><th class="p-1">殖利率</th><th class="p-1">目標本金</th><th class="p-1">達成年數</th></tr>'+
+  SCN.map((s,i)=>`<tr class="border-t border-slate-100"><td class="p-1 font-bold">${s.n}</td>
+  <td class="p-1"><input type="number" step="5" class="${INPC} w-20" value="${s.dd}" oninput="SCN[${i}].dd=parseFloat(this.value)||0;renderExtras()"></td>
+  <td class="p-1"><input type="number" step="5" class="${INPC} w-20" value="${s.dp}" oninput="SCN[${i}].dp=parseFloat(this.value)||0;renderExtras()"></td>
+  <td class="p-1 font-mono" id="sc${i}y"></td><td class="p-1 font-mono" id="sc${i}t"></td><td class="p-1 font-mono font-bold text-emerald-700" id="sc${i}n"></td></tr>`).join('');
+ fillPick();
+}
+function fillPick(){const el=G('stockPick'),v=el.value;
+ el.innerHTML='<option value="">自行輸入</option>'+CANDS.map((c,i)=>`<option value="${i}">${c.n}</option>`).join('');el.value=v}
+function pickStock(v){if(v==='')return;const c=CANDS[+v],a=parseH(c.d);
+ G('stockPrice').value=c.p;G('annualDivPerShare').value=a.length?a[a.length-1]:'';G('divHist').value=c.d;G('stockPick').value=v;
+ recalculateAll();showToast('已帶入：'+c.n)}
+
+function renderExtras(){
+ const c=ctx();
+ if(!(c.mon>0&&c.price>0&&c.div>0&&c.init>=0&&c.pm>=0&&(c.init>0||c.pm>0)))return;
+ // A. 量化分析
+ const h=parseH(G('divHist').value),q=G('quantOut');
+ if(h.length<2||mean(h)<=0){q.innerHTML='<p class="col-span-full text-sm text-amber-700">請輸入至少 2 年（以逗號分隔）的每股股利。</p>'}
+ else{const t=stats(h,c.price),lv=t.stab>=80?'股利相當穩定':t.stab>=50?'股利有些波動':'股利波動很大，要特別小心';
+  const bx=(a,b,cc)=>`<div class="border border-slate-200 rounded-xl p-3"><div class="text-xs text-slate-500">${a}</div><div class="text-xl font-extrabold text-slate-900">${b}</div><div class="text-[11px] text-slate-400">${cc}</div></div>`;
+  q.innerHTML=bx('平均股利',formatNumber(t.m,2)+' 元','AVERAGE')+bx('標準差',formatNumber(t.s,2)+' 元','STDEV.S')+bx('變異係數 CV',(t.cv*100).toFixed(1)+'%','標準差÷平均')+
+   bx('股利年化成長率',isFinite(t.cagr)?(t.cagr*100).toFixed(2)+'%':'—','CAGR')+bx('保守殖利率',(t.cons*100).toFixed(2)+'%','(平均−標準差)÷股價')+bx('穩定度評分',t.stab.toFixed(0)+' / 100',lv)}
+ // B. 情景
+ const ys=SCN.map(s=>{const y=c.div*(1+s.dd/100)/(c.price*(1+s.dp/100)),T=c.mon*12/y;return{y,T,n:yrs(y,T,c.init,c.pm,c.re)}});
+ const mx=Math.max(1,...ys.map(r=>isFinite(r.n)?r.n:0));
+ ys.forEach((r,i)=>{G('sc'+i+'y').textContent=isFinite(r.y)?(r.y*100).toFixed(2)+'%':'—';G('sc'+i+'t').textContent=formatNumber(r.T,0);G('sc'+i+'n').textContent=yt(r.n)});
+ G('scnBars').innerHTML=ys.map((r,i)=>`<div class="flex items-center gap-3 text-xs"><span class="w-10 font-bold">${SCN[i].n}</span><div class="flex-1 bg-slate-100 rounded-full h-4"><div class="h-4 rounded-full ${i==0?'bg-amber-400':i==1?'bg-emerald-500':'bg-sky-400'}" style="width:${isFinite(r.n)?Math.max(3,r.n/mx*100):100}%"></div></div><span class="w-24 text-right font-mono">${yt(r.n)}</span></div>`).join('');
+ // C. 推薦
+ const tg=parseFloat(G('recoTarget').value),w=WTS[G('recoPref').value];
+ if(!(tg>0)){G('recoTbl').innerHTML='';return}
+ const rows=CANDS.map((k,i)=>{const a=parseH(k.d);if(a.length<2||!(k.p>0)||mean(a)<=0)return null;const t=stats(a,k.p),y=t.m/k.p,T=tg*12/y,n=yrs(y,T,c.init,c.pm,c.re);
+  const S1=Math.min(100,y/0.08*100),S3=isFinite(n)?Math.max(0,100-4*n):0;return{i,k,y,T,n,st:t.stab,sc:w[0]*S1+w[1]*t.stab+w[2]*S3}}).filter(Boolean).sort((a,b)=>b.sc-a.sc);
+ G('recoTbl').innerHTML='<tr class="text-xs text-slate-500 text-left"><th class="p-1">排名</th><th class="p-1">標的</th><th class="p-1">殖利率</th><th class="p-1">穩定度</th><th class="p-1">目標本金</th><th class="p-1">達成年數</th><th class="p-1">總分</th><th></th></tr>'+
+  rows.map((r,j)=>`<tr class="border-t border-slate-100"><td class="p-1">${['🥇','🥈','🥉'][j]||j+1}</td><td class="p-1 font-bold">${r.k.n}</td><td class="p-1 font-mono">${(r.y*100).toFixed(2)}%</td><td class="p-1 font-mono">${r.st.toFixed(0)}</td><td class="p-1 font-mono">${formatNumber(r.T,0)}</td><td class="p-1 font-mono">${yt(r.n)}</td><td class="p-1 font-mono font-bold text-emerald-700">${r.sc.toFixed(1)}</td><td class="p-1"><button class="text-xs underline text-emerald-700" onclick="pickStock('${r.i}')">帶入計算器</button></td></tr>`).join('')+
+  '<tr><td colspan="8" class="pt-2 text-[11px] text-slate-400">排序僅為示範公式的結果，非投資建議。</td></tr>';
+}
+
+// ===== Excel 驗算表（Tab 分隔，貼到 A1 即可） =====
+function xlYears(rate,T){const re=ctx().re;return re?`=IF($B$6>=${T},0,NPER(${rate}/12,-$B$7,-$B$6,${T})/12)`:`=IF($B$6>=${T},0,(${T}-$B$6)/($B$7*12))`}
+function copyExcelQuant(){
+ const c=ctx(),h=parseH(G('divHist').value);if(h.length<2){showToast('請先輸入至少 2 年股利');return}
+ const L=String.fromCharCode(65+h.length),R='B12:'+L+'12';
+ const r=[['項目','數值'],['目標月領股利',c.mon],['每年配息次數',c.freq],['目前股價',c.price],['預估年化股利',c.div],['已有本金',c.init],['每月投入',c.pm],[],
+  ['殖利率','=B5/B4'],['目標本金','=(B2*12)/B9'],[],['過去每年股利',...h],
+  ['平均股利',`=AVERAGE(${R})`],['標準差',`=STDEV.S(${R})`],['變異係數','=B14/B13'],['股利年化成長率',`=(${L}12/B12)^(1/(COUNT(${R})-1))-1`],['保守殖利率','=MAX(0,B13-B14)/B4'],['穩定度評分','=MAX(0,MIN(100,100*(1-B15)))'],[],
+  ['情境','股利變動(小數)','股價變動(小數)','殖利率','目標本金','達成年數']];
+ SCN.forEach((s,i)=>{const n=21+i;r.push([s.n,s.dd/100,s.dp/100,`=B5*(1+B${n})/(B4*(1+C${n}))`,`=B2*12/D${n}`,xlYears('D'+n,'E'+n)])});
+ copyText(r.map(x=>x.join('\t')).join('\n'));showToast('已複製量化＋情境驗算表（貼到 A1）')}
+function copyExcelReco(){
+ const c=ctx(),w=WTS[G('recoPref').value],tg=parseFloat(G('recoTarget').value);
+ const r=[['預計月領',tg],['已有本金',c.init],['每月投入',c.pm],['權重-殖利率',w[0]],['權重-穩定度',w[1]],['權重-速度',w[2]],[],
+  ['名稱','股價','Y1','Y2','Y3','Y4','Y5','平均股利','標準差','穩定度','殖利率','目標本金','達成年數','殖利率分','速度分','總分']];
+ CANDS.forEach((k,i)=>{const n=9+i,a=parseH(k.d);if(a.length!==5)return;
+  const yr=c.re?`=IF($B$2>=L${n},0,NPER(K${n}/12,-$B$3,-$B$2,L${n})/12)`:`=IF($B$2>=L${n},0,(L${n}-$B$2)/($B$3*12))`;
+  r.push([k.n,k.p,...a,`=AVERAGE(C${n}:G${n})`,`=STDEV.S(C${n}:G${n})`,`=MAX(0,MIN(100,100*(1-I${n}/H${n})))`,`=H${n}/B${n}`,`=$B$1*12/K${n}`,yr,`=MIN(100,K${n}/0.08*100)`,`=MAX(0,100-4*M${n})`,`=$B$4*N${n}+$B$5*J${n}+$B$6*O${n}`])});
+ copyText(r.map(x=>x.join('\t')).join('\n'));showToast('已複製推薦評分驗算表（貼到 A1；需每檔剛好 5 年股利）')}
+
+async function lookupStock(){
+ const msg=t=>G('tkMsg').textContent=t,code=G('tkCode').value.trim().toUpperCase();
+ if(!/^[0-9A-Z]{4,6}$/.test(code)){msg('請輸入 4～6 碼股票代碼');return}
+ msg('查詢中…');
+ try{
+  const r=await fetch('/api/stock?code='+encodeURIComponent(code));if(!r.ok)throw new Error('http '+r.status);
+  const j=await r.json();if(j.error||!(j.price>0))throw new Error('no data');
+  CANDS.push({n:code+' '+(j.name||''),p:j.price,d:j.years.map(y=>y.sum.toFixed(2)).join(',')});
+  initExtras();pickStock(String(CANDS.length-1));
+  msg(j.years.length<2?'已加入，但股利年數不足 2 年，請手動補資料':`已加入：股價 ${j.price}（${j.asOf}），股利年度 ${j.years.map(y=>y.year).join('、')}`);
+ }catch(e){msg('查詢失敗：找不到代碼、資料來源暫時無法使用，或目前環境不是 Cloudflare Pages。請手動填入資料表。')}
+}
+// 讓原本的即時試算同時更新新功能
+const _recalcOrig=recalculateAll;
+recalculateAll=function(){_recalcOrig();renderExtras()};
+window.addEventListener('DOMContentLoaded',()=>{initExtras();renderExtras()});
+</script>
+</body>
+</html>
